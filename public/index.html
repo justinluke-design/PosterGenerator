@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Poster Generator</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Fonts: one for the page text, one drawn onto the poster title -->
+  <link rel="stylesheet" href="https://use.typekit.net/cwl8vhc.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet">
+
+  <!-- Tells the browser where to download Three.js from -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main class="app">
+
+    <section class="panel">
+      <h1 class="panel__title">Poster Generator</h1>
+
+      <form class="form" autocomplete="off" onsubmit="return false">
+        <label class="field"><span>Title (name of party):</span>
+          <input id="f-title" type="text" maxlength="80"></label>
+        <label class="field"><span>Date:</span>
+          <input id="f-date" type="text" maxlength="40"></label>
+        <label class="field"><span>Time:</span>
+          <input id="f-time" type="text" maxlength="40"></label>
+        <label class="field"><span>Cost:</span>
+          <input id="f-cost" type="text" maxlength="40"></label>
+        <label class="field"><span>Extra Details:</span>
+          <textarea id="f-extra" rows="3" maxlength="400"></textarea></label>
+        <label class="field"><span>Colour:</span>
+          <input id="f-color" type="color" value="#197252"></label>
+      </form>
+
+      <div class="actions">
+        <button type="button" id="btn-save">Save</button>
+        <button type="button" id="btn-shuffle">Shuffle</button>
+        <button type="button" id="btn-new">New</button>
+        <button type="button" id="btn-delete" class="is-outline" hidden>Delete</button>
+        <button type="button" id="btn-export">Export</button>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+
+      <h2 class="panel__sub">Saved posters</h2>
+      <p class="gallery__empty" id="gallery-empty" hidden>Nothing saved yet. Make a poster and press Save.</p>
+      <ul class="gallery" id="gallery"></ul>
+    </section>
+
+    <section class="stage">
+      <div class="poster" id="canvas-container">
+        <canvas class="poster__overlay" id="poster-overlay"></canvas>
+      </div>
+    </section>
+
+  </main>
+
+  <script type="module" src="poster.js"></script>
+</body>
+</html>
