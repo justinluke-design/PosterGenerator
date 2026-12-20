@@ -15,7 +15,10 @@ const overlay = document.getElementById('poster-overlay');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f0f10);
-scene.fog = new THREE.Fog(0x0f0f10, 16, 32);
+// Distance fog: things further away than FOG_NEAR start fading into the background colour,
+// and are completely gone at FOG_FAR. Lower both numbers for a hazier scene.
+const FOG_NEAR = 16, FOG_FAR = 32;
+scene.fog = new THREE.Fog(0x0f0f10, FOG_NEAR, FOG_FAR);
 
 const camera = new THREE.PerspectiveCamera(38, container.clientWidth / container.clientHeight, 0.1, 1000);
 camera.position.set(0, 2.2, 16);
@@ -35,9 +38,9 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(
   new THREE.Vector2(container.clientWidth, container.clientHeight),
-  0.1,   // strength
-  0.9,   // radius
-  0.8    // threshold
+  0.01,   // strength
+  0.01,   // radius
+  0.05    // threshold
 ));
 composer.addPass(new OutputPass());
 
@@ -143,6 +146,78 @@ function applySeed(newSeed) {
 applySeed(Math.floor(Math.random() * 1e9));
 
 /* ==========================================================
+   3b. SMOKE (soft drifting haze puffs)
+   ========================================================== */
+const SMOKE = {
+  amount: 0.12,                  // overall strength: 0 = off, 0.12 = subtle, 0.3 = thick
+  count: 16,                     // how many puffs
+  size: 7,                       // size of each puff (world units; the shapes are about 1.5)
+  speed: 0.25,                   // how fast they drift: 0 = frozen
+  spread: { x: 10, y: 3.5, z: 7 },   // how far from the middle the puffs can roam
+  color: 0x8fc4a8                // tint
+};
+
+// One soft cloud picture, painted once: lots of fuzzy blobs, faded out toward the edges
+const smokeTexture = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const rand = mulberry32(42);
+  for (let i = 0; i < 30; i++) {
+    const x = 128 + (rand() - 0.5) * 130, y = 128 + (rand() - 0.5) * 130, r = 25 + rand() * 55;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(255,255,255,${0.12 + rand() * 0.2})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+  }
+  g.globalCompositeOperation = 'destination-in';   // soft circular edge so no square shows
+  const edge = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  edge.addColorStop(0, 'rgba(255,255,255,1)');
+  edge.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = edge;
+  g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+})();
+
+const puffs = [];
+(function makeSmoke() {
+  const rand = mulberry32(7);   // fixed seed: the smoke is laid out the same on every load
+  for (let i = 0; i < SMOKE.count; i++) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTexture, color: SMOKE.color, transparent: true, opacity: 0, depthWrite: false, fog: false
+    }));
+    sprite.scale.setScalar(SMOKE.size * (0.6 + rand() * 0.8));
+    const home = new THREE.Vector3(
+      (rand() - 0.5) * 2 * SMOKE.spread.x,
+      2 + (rand() - 0.5) * 2 * SMOKE.spread.y,
+      (rand() - 0.5) * 2 * SMOKE.spread.z
+    );
+    sprite.userData = {
+      home, strength: 0.5 + rand() * 0.5,
+      phase: rand() * 6.28, rot: (rand() - 0.5) * 0.1,
+      drift: new THREE.Vector3(0.5 + rand(), 0.3 + rand() * 0.5, 0.5 + rand())
+    };
+    scene.add(sprite);
+    puffs.push(sprite);
+  }
+})();
+
+function updateSmoke(t) {
+  const s = t * SMOKE.speed;
+  puffs.forEach((p) => {
+    const d = p.userData;
+    p.position.set(
+      d.home.x + Math.sin(s * d.drift.x + d.phase) * 1.5,
+      d.home.y + Math.sin(s * d.drift.y + d.phase * 2) * 0.6,
+      d.home.z + Math.sin(s * d.drift.z + d.phase * 3) * 1.5
+    );
+    p.material.rotation = d.phase + s * d.rot;
+    p.material.opacity = SMOKE.amount * d.strength * (0.7 + 0.3 * Math.sin(s * 1.3 + d.phase));
+  });
+}
+
+/* ==========================================================
    4. LIGHTS
    ========================================================== */
 scene.add(new THREE.AmbientLight(0x404040, 0.35));
@@ -204,6 +279,8 @@ function animate() {
     shape.rotation.z += d.spin.z * dt;
   });
 
+  updateSmoke(t);
+
   // push shapes apart if they get too close
   for (let a = 0; a < floaters.length; a++) {
     for (let b = a + 1; b < floaters.length; b++) {
@@ -221,7 +298,54 @@ function animate() {
   filmPass.uniforms.uTime.value = clock.elapsedTime;
   controls.update();
   composer.render();
+  drawBlurBackground();
 }
+// Full-window scene background: a second renderer draws the same 3D scene straight onto
+// the #bg-blur canvas at the exact window size (times the screen's pixel ratio), so it is
+// never stretched or pixelated, even on a 4K screen. The .glass layer in style.css blurs it.
+// It is lined up with the poster frame: inside the frame, both draw the exact same view, and the
+// background simply carries on past the frame's edges (see setViewOffset below).
+// Drawn every 2nd frame to stay light. No shadows or bloom here (you can't see them through the blur).
+const bgCanvas = document.getElementById('bg-blur');
+const bgRenderer = new THREE.WebGLRenderer({ canvas: bgCanvas, antialias: true });
+bgRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+bgRenderer.toneMappingExposure = 1.1;
+bgRenderer.outputColorSpace = THREE.SRGBColorSpace;
+const bgCamera = new THREE.PerspectiveCamera(camera.fov, window.innerWidth / window.innerHeight, camera.near, camera.far);
+
+function sizeBackground() {
+  bgRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));   // lower the 2 if a 4K screen feels slow
+  bgRenderer.setSize(window.innerWidth, window.innerHeight, false);   // false = CSS keeps the canvas full-window
+  bgCamera.aspect = window.innerWidth / window.innerHeight;
+  bgCamera.updateProjectionMatrix();
+}
+sizeBackground();
+window.addEventListener('resize', sizeBackground);
+
+let bgFrame = 0;
+function drawBlurBackground() {
+  if (++bgFrame % 2) return;
+  // Line up with the poster: treat the poster frame as the "full picture" (same shape and field of
+  // view as the poster camera) and render the part of it that falls inside the window.
+  const r = container.getBoundingClientRect();
+  const pw = container.clientWidth, ph = container.clientHeight;
+  if (pw && ph) {
+    bgCamera.aspect = pw / ph;
+    bgCamera.setViewOffset(pw, ph, -(r.left + container.clientLeft), -(r.top + container.clientTop),
+                           window.innerWidth, window.innerHeight);
+  }
+  bgCamera.position.copy(camera.position);     // follows the orbit controls
+  bgCamera.quaternion.copy(camera.quaternion);
+  bgRenderer.render(scene, bgCamera);
+  if (!document.body.classList.contains('bg-ready')) {   // first frame drawn: start the show
+    document.body.classList.add('bg-ready');
+    // the poster text fades in shortly after the poster itself appears (which waits for the glass)
+    const css = getComputedStyle(document.documentElement);
+    const glassTime = parseFloat(css.getPropertyValue('--reveal-delay')) + parseFloat(css.getPropertyValue('--reveal-time'));
+    replayReveal(glassTime + 0.8);
+  }
+}
+
 animate();
 
 /* ==========================================================
@@ -236,7 +360,7 @@ const fields = {
 };
 const TEXT_COLOR = '#8fa89a';
 const TITLE_FONT = '"Michroma", sans-serif';
-const BODY_FONT  = '"univers-next-pro", sans-serif';
+const BODY_FONT  = '"IBM Plex Mono", monospace';
 
 function wrapText(ctx, text, maxWidth) {
   const lines = [];
@@ -250,6 +374,31 @@ function wrapText(ctx, text, maxWidth) {
     lines.push(line);
   });
   return lines;
+}
+
+// Subtle film grain, drawn on top of everything (preview, thumbnail AND export).
+const GRAIN_AMOUNT = 0.05;   // strength: 0 = none, 0.05 = very subtle, 0.12 = subtle, 0.3 = heavy
+const GRAIN_SIZE = 0.5;      // speck size: 0.5 = fine, 1 = normal, 2 = chunky
+let grainTile = null;
+function drawGrain(ctx, W, H) {
+  if (!grainTile) {
+    grainTile = document.createElement('canvas');
+    grainTile.width = grainTile.height = 256;
+    const g = grainTile.getContext('2d');
+    const img = g.createImageData(256, 256);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random() < 0.5 ? 0 : 255;          // black or white speck
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = Math.random() * GRAIN_AMOUNT * 255;
+    }
+    g.putImageData(img, 0, 0);
+  }
+  const k = Math.max(W / 1080, 1) * GRAIN_SIZE;   // keeps the grain size consistent
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.fillStyle = ctx.createPattern(grainTile, 'repeat');
+  ctx.fillRect(0, 0, W / k, H / k);
+  ctx.restore();
 }
 
 function drawPosterText(ctx, W, H) {
@@ -283,6 +432,8 @@ function drawPosterText(ctx, W, H) {
   y += gap;
   ctx.font = `300 ${extraSize}px ${BODY_FONT}`;
   extraLines.forEach((line) => { ctx.fillText(line, pad, y); y += extraSize * 1.4; });
+
+  drawGrain(ctx, W, H);   // grain goes on last, over everything
 }
 
 function redrawOverlay() {
@@ -291,6 +442,16 @@ function redrawOverlay() {
   overlay.width = r.width * dpr;      // changing the size also clears the canvas
   overlay.height = r.height * dpr;
   drawPosterText(overlay.getContext('2d'), overlay.width, overlay.height);
+}
+
+
+// Restart the scan-line swipe: take the class off, force a reflow, put it back
+// delay = seconds to wait before the text fades in (so it lands after the glass sweep)
+function replayReveal(delay = 0) {
+  container.style.setProperty('--text-delay', delay + 's');
+  container.classList.remove('is-revealing');
+  void container.offsetWidth;
+  container.classList.add('is-revealing');
 }
 
 Object.values(fields).forEach((el) => el.addEventListener('input', redrawOverlay));
@@ -369,6 +530,7 @@ function fill(p) {
   timeOffset = p.scene.pose - clock.elapsedTime;
   deleteButton.hidden = false;
   redrawOverlay();
+    replayReveal();
 }
 
 function startNew() {
@@ -390,13 +552,16 @@ async function api(url, options = {}) {
   return res.status === 204 ? null : res.json();
 }
 
+let firstGalleryLoad = true;   // only the very first gallery load animates in
 async function refreshGallery() {
   const posters = await api(`${API}?owner=${encodeURIComponent(ownerId)}`);
   gallery.innerHTML = '';
   galleryEmpty.hidden = posters.length > 0;
-  posters.forEach((p) => {
+   posters.forEach((p, i) => {
     const li = document.createElement('li');
-    if (p._id === currentId) li.className = 'is-active';
+    li.style.setProperty('--i', i);
+    if (firstGalleryLoad) li.classList.add('intro');
+    if (p._id === currentId) li.classList.add('is-active');
     const img = document.createElement('img');
     img.src = p.thumbnail;
     img.alt = p.title;
@@ -406,6 +571,7 @@ async function refreshGallery() {
     li.addEventListener('click', () => { fill(p); refreshGallery(); setStatus(`Opened "${p.title}"`); });
     gallery.append(li);
   });
+  firstGalleryLoad = false;
 }
 
 saveButton.addEventListener('click', async () => {

@@ -1,27 +1,129 @@
+/* ==========================================================
+   POSTER GENERATOR: styled to match the portfolio
+   Edit the variables in this block to restyle everything.
+   ========================================================== */
 :root {
-  --bg: #0a0a0a;
-  --green: #8fa89a;
-  --green-light: #a8c4b4;
-  --ink: #0a0a0a;
+  --bg: #1b1b1b;
+  --text: #b2d6c4;
+  --text-muted: #81928b;
+  --text-bright: #e0fff0;
+  --accent: rgb(114, 206, 157);
+  --accent-glow: rgba(114, 206, 157, 0.35);
+  --line: rgba(224, 255, 240, 0.2);
+  --line-strong: rgba(224, 255, 240, 0.4);
   --error: #e08a8a;
-  --font-body: "univers-next-pro", sans-serif;
+  --font-body: "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: "Michroma", sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --reveal-time: 2.4s;   /* how long the glass takes to sweep across */
+  --reveal-delay: 0.9s;  /* pause before the glass starts moving */
+  --poster-start: calc(var(--reveal-delay) + var(--reveal-time));   /* the poster stays at 0% opacity until the glass has landed */
+}
+
+/* A number the browser can animate: 0 = no glass yet, 1.2 = glass covers the whole window */
+@property --glass-reveal {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1.2;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* Grid overlay: sits on top of the glass, under the form and poster.
+   --grid-opacity: 0 hides it, 0.035 is faint, 0.1 is strong. */
+:root {
+  --grid-size: 20px;
+  --grid-opacity: 0.05;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(224, 255, 240, var(--grid-opacity)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(224, 255, 240, var(--grid-opacity)) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+}
 [hidden] { display: none !important; }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--green);
+  background-color: var(--bg);
+  color: var(--text);
   font-family: var(--font-body);
+  font-weight: 300;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-:focus-visible { outline: 2px solid var(--green-light); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- load animations ---------- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(6px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+@keyframes frame-in {
+  from { opacity: 0; transform: scale(0.97); filter: blur(8px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes corner-in {
+  from { opacity: 0; transform: scale(2.2); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes glass-sweep {
+  from { --glass-reveal: 0; }
+  to   { --glass-reveal: 1.2; }
+}
+@keyframes scan-glow {
+  0%   { opacity: 0; }
+  6%   { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- blurred glass background ---------- */
+/* poster.js copies the 3D scene into this small canvas; CSS stretches it over the
+   whole window and blurs it. Change --glass-blur / --glass-opacity to taste. */
+:root {
+  --glass-blur: 45px;
+  --glass-opacity: 0.75;
+  --glass-zoom: 1.0;      /* size of the blurred scene: 1 = fit window, higher = zoomed in, lower = zoomed out */
+}
+/* Layer 1: the sharp, full-window scene. Layer 2: the glass that sweeps over it.
+   --glass-opacity = how much of the scene shows through (1 = all, 0 = solid dark). */
+#bg-blur {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  transform: scale(var(--glass-zoom));
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* To sweep from right to left instead, change "to right" to "to left" below
+   and change "left:" to "right:" in .glass-edge. */
+.glass {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: rgba(27, 27, 27, calc(1 - var(--glass-opacity)));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+          backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(var(--glass-reveal) * 100% - 20%), transparent calc(var(--glass-reveal) * 100%));
+          mask-image: linear-gradient(to right, #000 calc(var(--glass-reveal) * 100% - 20%), transparent calc(var(--glass-reveal) * 100%));
+  --glass-reveal: 0;   /* no glass until the background is ready (see the bg-ready block at the bottom) */
+}
 
 /* ---------- layout ---------- */
 .app {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(280px, 460px) 1fr;
   gap: 4rem;
@@ -30,67 +132,157 @@ body {
 }
 
 .panel__title {
-  margin: 0 0 3rem;
-  font-size: 3.5rem;
-  font-weight: 300;
-  line-height: 1.1;
+  margin: 0 0 2.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 2.8vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-bright);
+  animation: rise 0.9s var(--ease) 0.1s both;
 }
 
 .panel__sub {
-  margin: 3rem 0 1rem;
-  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 3rem 0 1.2rem;
+  font-size: 0.7rem;
   font-weight: 400;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+  color: var(--text-muted);
+  animation: rise 0.8s var(--ease) 1.3s both;
 }
+.panel__sub::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
 /* ---------- form ---------- */
 .field {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
   gap: 1rem;
-  margin-bottom: 1.1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  animation: rise 0.8s var(--ease) both;
+  animation-delay: calc(0.35s + var(--i, 0) * 80ms);
 }
+.field:nth-child(1) { --i: 0; }
+.field:nth-child(2) { --i: 1; }
+.field:nth-child(3) { --i: 2; }
+.field:nth-child(4) { --i: 3; }
+.field:nth-child(5) { --i: 4; }
+.field:nth-child(6) { --i: 5; }
+
+.field > span {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.field:has(textarea) { align-items: start; }
+.field:has(textarea) > span { padding-top: 0.75rem; }
 
 .field input,
 .field textarea {
-  flex: 1;
-  max-width: 340px;
-  padding: 0.6rem 0.7rem;
-  border: 0;
-  border-radius: 4px;
-  background: var(--green);
-  color: var(--ink);
-  font: inherit;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(224, 255, 240, 0.04);
+  color: var(--text-bright);
+  font: 300 0.9rem var(--font-body);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
 }
-
-.field input[type="color"] { height: 2.4rem; padding: 0.2rem; cursor: pointer; }
+.field input:hover,
+.field textarea:hover { border-color: var(--line-strong); }
+.field input:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: rgba(224, 255, 240, 0.07);
+  box-shadow: 0 0 0 3px rgba(114, 206, 157, 0.15);
+}
 .field textarea { resize: vertical; }
+
+.field input[type="color"] {
+  height: 2.5rem;
+  padding: 4px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.field input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.field input[type="color"]::-moz-color-swatch { border: 0; border-radius: 3px; }
 
 /* ---------- buttons ---------- */
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-top: 2.5rem;
+  gap: 0.7rem;
+  margin-top: 2.2rem;
 }
 
 .actions button {
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--green);
-  border-radius: 4px;
-  background: var(--green);
-  color: var(--ink);
-  font: inherit;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-bright);
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   cursor: pointer;
+  animation: rise 0.8s var(--ease) both;
+  transition: color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease, transform 0.35s var(--ease);
 }
+.actions button:nth-child(1) { animation-delay: 1.0s; }
+.actions button:nth-child(2) { animation-delay: 1.08s; }
+.actions button:nth-child(3) { animation-delay: 1.16s; }
+.actions button:nth-child(4) { animation-delay: 1.24s; }
+.actions button:nth-child(5) { animation-delay: 1.32s; }
 
-.actions button:hover { background: var(--green-light); border-color: var(--green-light); }
-.actions button.is-outline { background: transparent; color: var(--green); }
-.actions button.is-outline:hover { background: var(--green); color: var(--ink); }
+/* the fill that sweeps in from the left on hover */
+.actions button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s var(--ease);
+}
+.actions button:hover {
+  color: #111;
+  border-color: var(--accent);
+  box-shadow: 0 0 22px var(--accent-glow);
+  transform: translateY(-2px);
+}
+.actions button:hover::before { transform: scaleX(1); }
+.actions button:active { transform: translateY(0) scale(0.97); }
 
-.status { min-height: 1.5rem; margin: 1rem 0 0; font-size: 0.9rem; }
+/* Save is the main button, so it starts filled */
+#btn-save { background: var(--accent); border-color: var(--accent); color: #111; }
+#btn-save::before { background: var(--text-bright); }
+
+/* Delete is red so it is not clicked by mistake */
+.actions button.is-outline { color: var(--error); border-color: rgba(224, 138, 138, 0.5); }
+.actions button.is-outline::before { background: var(--error); }
+.actions button.is-outline:hover { color: #111; border-color: var(--error); box-shadow: 0 0 22px rgba(224, 138, 138, 0.35); }
+
+.status {
+  min-height: 1.5rem;
+  margin: 1.2rem 0 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
 .status.is-error { color: var(--error); }
 
 /* ---------- saved posters ---------- */
@@ -100,33 +292,51 @@ body {
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-  gap: 0.75rem;
+  gap: 0.9rem;
 }
 
 .gallery li { cursor: pointer; }
+.gallery li.intro {
+  animation: rise 0.7s var(--ease) both;
+  animation-delay: calc(1.4s + var(--i, 0) * 80ms);
+}
 
 .gallery img {
   display: block;
   width: 100%;
   aspect-ratio: 9 / 16;
   object-fit: cover;
-  border: 1px solid transparent;
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: border-color 0.3s ease, transform 0.4s var(--ease), box-shadow 0.3s ease;
 }
-
-.gallery li:hover img,
-.gallery li.is-active img { border-color: var(--green); }
+.gallery li:hover img {
+  border-color: var(--line-strong);
+  transform: translateY(-3px);
+}
+.gallery li.is-active img {
+  border-color: var(--accent);
+  box-shadow: 0 0 18px var(--accent-glow);
+}
 
 .gallery span {
   display: block;
-  margin-top: 0.3rem;
-  font-size: 0.75rem;
+  margin-top: 0.4rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.gallery__empty { margin: 0; font-size: 0.9rem; opacity: 0.7; }
+.gallery__empty {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  animation: rise 0.8s var(--ease) 1.4s both;
+}
 
 /* ---------- the poster frame ---------- */
 .stage {
@@ -135,6 +345,7 @@ body {
   align-self: start;
   display: grid;
   place-items: center;
+  opacity: 0;   /* hidden until the background is ready */
 }
 
 .poster {
@@ -142,25 +353,106 @@ body {
   box-sizing: content-box;
   height: 80vh;
   aspect-ratio: 9 / 16;
-  border: 1px solid var(--green);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 20px 80px rgba(0, 0, 0, 0.1);
 }
 
 .poster canvas { display: block; }
 
+/* The text on the poster fades in once the glass has landed (--text-delay is set by poster.js) */
 .poster__overlay {
   position: absolute;
   inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
   pointer-events: none;   /* lets you orbit the scene underneath */
 }
+.poster.is-revealing .poster__overlay { animation: fade-in 1s ease var(--text-delay, 0s) both; }
+
+/* The glowing line that leads the glass across the window */
+.glass-edge {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--glass-reveal) * 100%);
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px 2px rgba(114, 206, 157, 0.75), 0 0 40px 8px rgba(114, 206, 157, 0.25);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* a faint trail of horizontal scan lines behind the line */
+.glass-edge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 2px;
+  width: 150px;
+  background:
+    linear-gradient(to left, rgba(114, 206, 157, 0.22), transparent),
+    repeating-linear-gradient(to bottom, rgba(224, 255, 240, 0.14) 0 1px, transparent 1px 5px);
+  -webkit-mask-image: linear-gradient(to left, #000, transparent);
+          mask-image: linear-gradient(to left, #000, transparent);
+}
+
+.glass-edge::after {
+  content: "SCAN";
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  font-size: 0.55rem;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+}
+
+/* corner brackets */
+.poster__corner {
+  position: absolute;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  border: 0 solid var(--accent);
+  pointer-events: none;
+  opacity: 0;
+}
+.poster__corner.tl { top: -8px; left: -8px;  border-width: 1px 0 0 1px; }
+.poster__corner.tr { top: -8px; right: -8px; border-width: 1px 1px 0 0; }
+.poster__corner.bl { bottom: -8px; left: -8px;  border-width: 0 0 1px 1px; }
+.poster__corner.br { bottom: -8px; right: -8px; border-width: 0 1px 1px 0; }
 
 /* ---------- phones ---------- */
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; padding: 1.5rem; gap: 2rem; }
   .stage { position: static; order: -1; }
   .poster { height: 70vh; }
-  .panel__title { font-size: 2.5rem; margin-bottom: 2rem; }
+  .panel__title { margin-bottom: 2rem; }
+  .field { grid-template-columns: 7.5rem 1fr; }
+}
+
+/* ---------- bg-ready ----------
+   poster.js adds the class "bg-ready" to <body> the moment the background scene has drawn
+   its first frame. Everything below waits for it, so the poster frame only appears after
+   the glass has landed. Change the delays here to re-time the sequence. */
+.bg-ready #bg-blur { animation: fade-in 0.8s ease both; }
+.bg-ready .stage { animation: frame-in 1.1s var(--ease) var(--poster-start) both; }
+.bg-ready .poster canvas:not(.poster__overlay) { animation: fade-in 1.6s ease calc(var(--poster-start) + 0.3s) both; }
+.bg-ready .poster__corner { animation: corner-in 0.8s var(--ease) calc(var(--poster-start) + 0.6s) both; }
+.bg-ready .glass { animation: glass-sweep var(--reveal-time) cubic-bezier(0.65, 0, 0.35, 1) var(--reveal-delay) both; }
+.bg-ready .glass-edge {
+  animation:
+    glass-sweep var(--reveal-time) cubic-bezier(0.65, 0, 0.35, 1) var(--reveal-delay) both,
+    scan-glow var(--reveal-time) linear var(--reveal-delay) both;
+}
+
+/* people who turn animations off in their system settings see everything straight away */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+  #bg-blur, .stage, .poster__corner { opacity: 1; }
+  .glass { --glass-reveal: 1.2; }
 }

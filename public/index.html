@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://use.typekit.net/cwl8vhc.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=Michroma&display=swap" rel="stylesheet">
 
   <!-- Tells the browser where to download Three.js from -->
   <script type="importmap">
@@ -24,6 +24,10 @@
   </script>
 </head>
 <body>
+  <!-- full-window blurred copy of the 3D scene (drawn by poster.js) -->
+  <canvas id="bg-blur" aria-hidden="true"></canvas>
+  <div class="glass" aria-hidden="true"></div>
+  <div class="glass-edge" aria-hidden="true"></div>
   <main class="app">
 
     <section class="panel">
@@ -62,7 +66,13 @@
     <section class="stage">
       <div class="poster" id="canvas-container">
         <canvas class="poster__overlay" id="poster-overlay"></canvas>
+      
+        <i class="poster__corner tl"></i>
+        <i class="poster__corner tr"></i>
+        <i class="poster__corner bl"></i>
+        <i class="poster__corner br"></i>
       </div>
+
     </section>
 
   </main>
